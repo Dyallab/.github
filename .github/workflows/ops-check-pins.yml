@@ -1,0 +1,57 @@
+# Maintenance for this repo: verifies the pinned third-party actions used
+# by the shared workflows are still on their latest major versions.
+# Inspired by core-architecture-gh-workflows uci-ops-check-action-versions.
+name: ops-check-pins
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check-pins:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check pins against latest majors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ACTIONS="actions/checkout jdx/mise-action actions/setup-go googleapis/release-please-action docker/setup-buildx-action docker/login-action docker/build-push-action"
+          errors=0
+          # Pins are SHAs with a version comment (uses: org/repo@<sha> # vX.Y.Z),
+          # so the comment carries the comparable version, not the ref.
+          for action in $ACTIONS; do
+            tag=$(gh api "repos/$action/releases/latest" --jq '.tag_name' 2>/dev/null || gh api "repos/$action/tags" --jq '.[0].name')
+            major=$(printf '%s' "$tag" | grep -o -E '^v[0-9]+')
+            echo "latest $action: $major ($tag)"
+            while IFS= read -r line; do
+              file=${line%%:*}
+              ref=${line##*@}
+              ref=${ref%% *}
+              ver=$(printf '%s' "$line" | grep -o -E '# v[0-9][0-9.]*' | head -n 1 | grep -o -E 'v[0-9][0-9.]*' || true)
+              if [ -z "$ver" ]; then
+                echo "::error file=$file,title=Missing version comment::$action@$ref has no '# vX.Y.Z' comment"
+                errors=1
+              else
+                ver_major=$(printf '%s' "$ver" | grep -o -E '^v[0-9]+')
+                if [ "$ver_major" != "$major" ]; then
+                  echo "::error file=$file,title=Outdated pin::$action pinned at $ver, latest major is $major ($tag)"
+                  errors=1
+                fi
+              fi
+            done < <(grep -rn -E "uses:[[:space:]]*$action@" .github/workflows || true)
+          done
+          exit $errors
+        shell: bash
