@@ -29,6 +29,8 @@ jobs:
         run: |
           ACTIONS="actions/checkout jdx/mise-action actions/setup-go googleapis/release-please-action docker/setup-buildx-action docker/login-action docker/build-push-action"
           errors=0
+          # Pins are SHAs with a version comment (uses: org/repo@<sha> # vX.Y.Z),
+          # so the comment carries the comparable version, not the ref.
           for action in $ACTIONS; do
             tag=$(gh api "repos/$action/releases/latest" --jq '.tag_name' 2>/dev/null || gh api "repos/$action/tags" --jq '.[0].name')
             major=$(printf '%s' "$tag" | grep -o -E '^v[0-9]+')
@@ -36,13 +38,18 @@ jobs:
             while IFS= read -r line; do
               file=${line%%:*}
               ref=${line##*@}
-              case $ref in
-                "$major"* | "$tag") ;;
-                *)
-                  echo "::error file=$file,title=Outdated pin::$action pinned at $ref, latest major is $major"
+              ref=${ref%% *}
+              ver=$(printf '%s' "$line" | grep -o -E '# v[0-9][0-9.]*' | head -n 1 | grep -o -E 'v[0-9][0-9.]*' || true)
+              if [ -z "$ver" ]; then
+                echo "::error file=$file,title=Missing version comment::$action@$ref has no '# vX.Y.Z' comment"
+                errors=1
+              else
+                ver_major=$(printf '%s' "$ver" | grep -o -E '^v[0-9]+')
+                if [ "$ver_major" != "$major" ]; then
+                  echo "::error file=$file,title=Outdated pin::$action pinned at $ver, latest major is $major ($tag)"
                   errors=1
-                  ;;
-              esac
+                fi
+              fi
             done < <(grep -rn -E "uses:[[:space:]]*$action@" .github/workflows || true)
           done
           exit $errors
