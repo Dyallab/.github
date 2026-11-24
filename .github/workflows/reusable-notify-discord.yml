@@ -1,0 +1,41 @@
+# Shared Discord notification for Dyallab projects. Needs no third-party
+# action: a plain curl POST to the webhook. Call it with the job status.
+name: notify-discord
+
+on:
+  workflow_call:
+    inputs:
+      status:
+        description: job status to report
+        type: string
+        required: true
+      message:
+        description: extra context appended to the report
+        type: string
+        default: ""
+    secrets:
+      webhook:
+        description: Discord webhook URL
+        required: true
+
+permissions:
+  contents: none
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post status
+        env:
+          WEBHOOK: ${{ secrets.webhook }}
+          STATUS: ${{ inputs.status }}
+          MESSAGE: ${{ inputs.message }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: |
+          text="**$REPO** ($REF): $STATUS"
+          if [ -n "$MESSAGE" ]; then
+            text="$text - $MESSAGE"
+          fi
+          payload=$(jq -n --arg content "$text" '{content: $content}')
+          curl -fsS -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"
