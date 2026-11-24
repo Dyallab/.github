@@ -1,0 +1,49 @@
+# Maintenance for this repo: verifies the pinned third-party actions used
+# by the shared workflows are still on their latest major versions.
+name: ops-check-pins
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check-pins:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check pins against latest majors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ACTIONS="actions/checkout jdx/mise-action actions/setup-go googleapis/release-please-action docker/setup-buildx-action docker/login-action docker/build-push-action"
+          errors=0
+          for action in $ACTIONS; do
+            tag=$(gh api "repos/$action/releases/latest" --jq '.tag_name' 2>/dev/null || gh api "repos/$action/tags" --jq '.[0].name')
+            major=$(printf '%s' "$tag" | grep -o -E '^v[0-9]+')
+            echo "latest $action: $major ($tag)"
+            while IFS= read -r line; do
+              file=${line%%:*}
+              ref=${line##*@}
+              case $ref in
+                "$major"* | "$tag") ;;
+                *)
+                  echo "::error file=$file,title=Outdated pin::$action pinned at $ref, latest major is $major"
+                  errors=1
+                  ;;
+              esac
+            done < <(grep -rn -E "uses:[[:space:]]*$action@" .github/workflows || true)
+          done
+          exit $errors
+        shell: bash
