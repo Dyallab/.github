@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "github-actions": {
+      "source": "git@github.com:Dyallab/dyallab-skills.git",
+      "commit": "449537a35a7ad151155010eb7201e9bb65554d64",
+      "sourceType": "github",
+      "skillPath": "github/github-actions/SKILL.md",
+      "computedHash": "12a42781d15c5585dee6a75903aa4097abfa34f7e6d79f650526966f6ebc1a88"
+    }
+  }
+}
