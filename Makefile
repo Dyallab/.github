@@ -16,6 +16,7 @@ MISE ?= mise
 STACKLESS := $(if $(wildcard Makefile.stack),,$(if $(wildcard .nostack),skip,fail))
 
 SKILLS_CMD ?= bash scripts/check-skills.sh
+DOCS_CMD ?= bash scripts/check-docs.sh
 
 .PHONY: help setup check fmt build lint test skills docs portability
 
