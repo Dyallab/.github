@@ -1,0 +1,72 @@
+# Shared SonarQube gate: scan, quality gate, and PR summary with
+# Community Build single-branch fallback (via dyallab-actions).
+# Callers pin by SHA with a version comment and bump it to upgrade.
+name: sonar
+
+on:
+  workflow_call:
+    inputs:
+      sonar-host-url:
+        description: SonarQube base URL reachable from the runner
+        type: string
+        required: true
+      project-key:
+        description: SonarQube project key (defaults to sonar.projectKey)
+        type: string
+        default: ''
+      head-branch:
+        description: Head branch name for branch-scope fallback
+        type: string
+        default: ''
+      pr-number:
+        description: Pull request number (defaults to the current PR event)
+        type: number
+        default: 0
+      max-new-duplication:
+        description: Fail when Duplication on New Code % exceeds this value
+        type: string
+        default: ''
+    secrets:
+      sonar-token:
+        description: SonarQube user token with API read access
+        required: true
+      github-token:
+        description: Token with pull-requests write for the PR comment
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
+        env:
+          SONAR_TOKEN: ${{ secrets.sonar-token }}
+          SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+
+      - id: quality-gate
+        uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1
+        timeout-minutes: 10
+        env:
+          SONAR_TOKEN: ${{ secrets.sonar-token }}
+          SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+
+      - if: always() && (inputs.pr-number != 0 || github.event_name == 'pull_request')
+        uses: Dyallab/dyallab-actions/sonarqube-pr-summary@7613f1e357bb426fe44a4da565b29f1025367a58 # actions v0.2.0
+        with:
+          sonar-token: ${{ secrets.sonar-token }}
+          sonar-host-url: ${{ inputs.sonar-host-url }}
+          github-token: ${{ secrets.github-token }}
+          pr-number: ${{ inputs.pr-number || github.event.pull_request.number }}
+          head-branch: ${{ inputs.head-branch || github.head_ref }}
+          project-key: ${{ inputs.project-key }}
+          quality-gate-outcome: ${{ steps.quality-gate.outcome }}
+          max-new-duplication: ${{ inputs.max-new-duplication }}

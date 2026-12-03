@@ -1,0 +1,50 @@
+# Shared factory readiness gate: validates that a repo can receive
+# factory tasks (SECTION9.json, trigger labels, issue template).
+# The daemon watches the trigger label; this workflow only validates.
+# Callers pin by SHA with a version comment and bump it to upgrade.
+name: factory-ci
+
+on:
+  workflow_call:
+    inputs:
+      section9-path:
+        description: Path to SECTION9.json, relative to the workspace root
+        type: string
+        default: SECTION9.json
+      trigger-label:
+        description: Issue label the factory daemon watches
+        type: string
+        default: factory
+      blocked-label:
+        description: Label the factory adds when a task needs a human
+        type: string
+        default: factory:blocked
+      template-path:
+        description: Factory issue template path, relative to the root
+        type: string
+        default: .github/ISSUE_TEMPLATE/factory_task.md
+    secrets:
+      github-token:
+        description: Token with issues read for label checks
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  factory-ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Dyallab/dyallab-actions/factory-client@7613f1e357bb426fe44a4da565b29f1025367a58 # actions v0.2.0
+        with:
+          section9-path: ${{ inputs.section9-path }}
+          trigger-label: ${{ inputs.trigger-label }}
+          blocked-label: ${{ inputs.blocked-label }}
+          template-path: ${{ inputs.template-path }}
+          github-token: ${{ secrets.github-token }}

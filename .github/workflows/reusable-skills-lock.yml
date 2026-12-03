@@ -1,0 +1,80 @@
+# Shared skills-lock drift gate: the installed skills must match the
+# pinned lockfile (v2: source, skillPath, ref, hash). Fails with the exact
+# remediation. Callers pin by SHA with a version comment.
+name: skills-lock
+
+on:
+  workflow_call:
+    inputs:
+      skills-dir:
+        description: Directory with installed skills
+        type: string
+        default: .agents/skills
+      lockfile:
+        description: Lockfile path, relative to the workspace root
+        type: string
+        default: skills-lock.json
+      check-script:
+        description: Repo check script to run first (empty skips it)
+        type: string
+        default: scripts/check-skills.sh
+
+permissions:
+  contents: read
+
+jobs:
+  skills-lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Repo skills check
+        if: inputs.check-script != ''
+        run: bash "${{ inputs.check-script }}"
+
+      - name: Lockfile drift
+        run: |
+          set -uo pipefail
+          LOCK="${{ inputs.lockfile }}"
+          DIR="${{ inputs.skills-dir }}"
+          [ -f "$LOCK" ] || { echo "::error::Missing $LOCK. Run the skills installer to generate it."; exit 1; }
+          [ -d "$DIR" ] || { echo "::error::Missing $DIR. Install skills before checking the lock."; exit 1; }
+          FAIL=0
+          while IFS= read -r name; do
+            # Required keys; hash also accepts the legacy computedHash spelling.
+            for key in source skillPath; do
+              if ! jq -e --arg n "$name" --arg k "$key" '.skills[$n] | has($k)' "$LOCK" > /dev/null; then
+                echo "::error::$LOCK: skill '$name' misses '$key'. Regenerate the lock entry."
+                FAIL=1
+              fi
+            done
+            want="$(jq -r --arg n "$name" '.skills[$n].hash // .skills[$n].computedHash // empty' "$LOCK")"
+            if [ -z "$want" ]; then
+              echo "::error::$LOCK: skill '$name' misses 'hash' (or legacy 'computedHash'). Regenerate the lock entry."
+              FAIL=1
+              continue
+            fi
+            if ! jq -e --arg n "$name" '(.skills[$n].ref // .skills[$n].commit // empty) != ""' "$LOCK" > /dev/null; then
+              echo "::warning::$LOCK: skill '$name' has no pinned 'ref' (or legacy 'commit'). Pin one."
+            fi
+            path="$(jq -r --arg n "$name" '.skills[$n].skillPath' "$LOCK")"
+            file=""
+            for cand in "$DIR/$name/SKILL.md" "$DIR/$name" "$DIR/$path/SKILL.md" "$DIR/$path"; do
+              if [ -f "$cand" ]; then file="$cand"; break; fi
+            done
+            if [ -z "$file" ]; then
+              echo "::error::Locked skill '$name' not installed under $DIR (tried '$name' and '$path'). Run the skills installer."
+              FAIL=1
+              continue
+            fi
+            got="$(sha256sum "$file" | cut -d' ' -f1)"
+            if [ "$got" != "$want" ]; then
+              echo "::error::Drift in '$name': installed $file does not match the locked hash. Reinstall the skill or update the lock."
+              FAIL=1
+            fi
+          done < <(jq -r '.skills | keys[]' "$LOCK")
+          [ "$FAIL" -eq 0 ] && echo "skills-lock: ${DIR} matches ${LOCK}."
+          exit "$FAIL"
