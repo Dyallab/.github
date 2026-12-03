@@ -8,9 +8,9 @@ on:
   workflow_call:
     inputs:
       section9-path:
-        description: Path to SECTION9.json, relative to the workspace root
+        description: Path to section9.json, relative to the workspace root
         type: string
-        default: SECTION9.json
+        default: section9.json
       trigger-label:
         description: Issue label the factory daemon watches
         type: string

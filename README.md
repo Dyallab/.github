@@ -10,9 +10,9 @@ Shared plumbing for Dyallab repositories: reusable workflows every repo calls in
 | `.github/workflows/release.yml` | release-please flow. |
 | `.github/workflows/notify-discord.yml` | Discord status post via webhook, no third-party action. |
 | `.github/workflows/docker.yml` | Multi-arch (`linux/amd64`, `linux/arm64`) build and push to GHCR. |
-| `.github/workflows/reusable-sonar.yml` | SonarQube scan, quality gate, and PR summary with Community single-branch fallback. |
-| `.github/workflows/reusable-skills-lock.yml` | Skills-lock drift gate: installed skills must match the pinned lockfile. |
-| `.github/workflows/reusable-factory-ci.yml` | Factory readiness gate: `SECTION9.json`, trigger labels, issue template. |
+| `.github/workflows/sonar.yml` | SonarQube scan, quality gate, and PR summary with Community single-branch fallback. |
+| `.github/workflows/skills-lock.yml` | Skills-lock drift gate: installed skills must match the pinned lockfile. |
+| `.github/workflows/factory-ci.yml` | Factory readiness gate: `section9.json`, trigger labels, issue template. |
 | `.github/workflows/ops-check-pins.yml` | Maintenance: verifies third-party pins are on their latest majors (weekly, on workflow PRs, callable). |
 
 ## Pin policy
@@ -31,7 +31,7 @@ Inside the reusables, every third-party action is likewise pinned by SHA with it
 
 ```yaml
 sonar:
-  uses: Dyallab/.github/.github/workflows/reusable-sonar.yml@<sha> # vX.Y.Z
+  uses: Dyallab/.github/.github/workflows/sonar.yml@<sha> # vX.Y.Z
   secrets:
     sonar-token: ${{ secrets.SONAR_TOKEN }}
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -39,12 +39,12 @@ sonar:
 
 ```yaml
 skills-lock:
-  uses: Dyallab/.github/.github/workflows/reusable-skills-lock.yml@<sha> # vX.Y.Z
+  uses: Dyallab/.github/.github/workflows/skills-lock.yml@<sha> # vX.Y.Z
 ```
 
 ```yaml
 factory-ready:
-  uses: Dyallab/.github/.github/workflows/reusable-factory-ci.yml@<sha> # vX.Y.Z
+  uses: Dyallab/.github/.github/workflows/factory-ci.yml@<sha> # vX.Y.Z
   secrets:
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
