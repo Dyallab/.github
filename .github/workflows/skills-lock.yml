@@ -1,0 +1,42 @@
+# Shared skills-lock drift gate: the installed skills must match the
+# pinned lockfile (v2: source, skillPath, ref, hash). Fails with the exact
+# remediation. Callers pin by SHA with a version comment.
+name: skills-lock
+
+on:
+  workflow_call:
+    inputs:
+      skills-dir:
+        description: Directory with installed skills
+        type: string
+        default: .agents/skills
+      lockfile:
+        description: Lockfile path, relative to the workspace root
+        type: string
+        default: skills-lock.json
+      check-script:
+        description: Repo check script to run first (empty skips it)
+        type: string
+        default: scripts/check-skills.sh
+
+permissions:
+  contents: read
+
+jobs:
+  skills-lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Repo skills check
+        if: inputs.check-script != ''
+        run: bash "${{ inputs.check-script }}"
+
+      - name: Lockfile drift
+        env:
+          LOCK: ${{ inputs.lockfile }}
+          DIR: ${{ inputs.skills-dir }}
+        run: bash scripts/check-skills-lock.sh
